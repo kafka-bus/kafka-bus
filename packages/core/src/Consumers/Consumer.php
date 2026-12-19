@@ -5,6 +5,8 @@ namespace KafkaBus\Core\Consumers;
 use KafkaBus\Core\Consumers\Commiters\CommiterInterface;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageConverter;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageInterface;
+use KafkaBus\Core\Consumers\Stoppers\NullStopper;
+use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
 use KafkaBus\Core\Exceptions\Consumers\ConsumerException;
 use KafkaBus\Core\Exceptions\Consumers\ErrorConsumerException;
 use KafkaBus\Core\Topics\Topic;
@@ -53,37 +55,46 @@ class Consumer implements ConsumerInterface
      * @throws Exception
      * @throws ErrorConsumerException
      */
-    public function start(array $topics): iterable
+    public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
         $this->subscribe(array_column($topics, 'name'));
 
-        do {
-            try {
-                $message = $this->consumer
-                    ->consume($this->consumerTimeout);
+        try {
+            do {
+                if ($stopper->shouldStop()) {
+                    break;
+                }
 
-                // @phpstan-ignore-next-line support rdkafka 7.x
-                $error = \is_null($message)
-                    ? RD_KAFKA_RESP_ERR__TIMED_OUT
-                    : $message->err;
+                try {
+                    $message = $this->consumer
+                        ->consume($this->consumerTimeout);
 
-                switch ($error) {
-                    case RD_KAFKA_RESP_ERR_NO_ERROR:
-                        yield $this->consumerMessageNormalizer->fromKafka($message);
-                        break;
-                    case RD_KAFKA_RESP_ERR__PARTITION_EOF:
-                    case RD_KAFKA_RESP_ERR__TIMED_OUT:
-                        $this->handler->throwIfError();
-                        break;
-                    default:
-                        throw new ErrorConsumerException($error);
+                    // @phpstan-ignore-next-line support rdkafka 7.x
+                    $error = \is_null($message)
+                        ? RD_KAFKA_RESP_ERR__TIMED_OUT
+                        : $message->err;
+
+                    switch ($error) {
+                        case RD_KAFKA_RESP_ERR_NO_ERROR:
+                            yield $this->consumerMessageNormalizer->fromKafka($message);
+                            break;
+                        case RD_KAFKA_RESP_ERR__PARTITION_EOF:
+                        case RD_KAFKA_RESP_ERR__TIMED_OUT:
+                            $this->handler->throwIfError();
+                            break;
+                        default:
+                            throw new ErrorConsumerException($error);
+                    }
+                }
+                catch (Exception $exception) {
+                    throw new ConsumerException($exception->getMessage(), $exception->getCode(), $exception);
                 }
             }
-            catch (Exception $exception) {
-                throw new ConsumerException($exception->getMessage(), $exception->getCode(), $exception);
-            }
+            while (true);
         }
-        while (true);
+        finally {
+            $this->unsubscribe();
+        }
     }
 
     /**
@@ -96,16 +107,6 @@ class Consumer implements ConsumerInterface
     {
         $this->retryRepeater
             ->execute(fn () => $this->commiter->commit($consumerMessage));
-    }
-
-    /**
-     * @return void
-     *
-     * @throws Exception
-     */
-    public function stop(): void
-    {
-        $this->unsubscribe();
     }
 
     /**

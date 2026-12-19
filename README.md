@@ -108,6 +108,30 @@ The consumer prints `Received order 42` and keeps listening. `earliest` applies 
 
 Workers commit offsets synchronously after successful dispatch. Automatic commits and automatic offset storage are disabled by default. Handler exceptions stop the run before committing that record. Repeated delivery is possible after failures; handlers should tolerate duplicates.
 
+### 4. Stopping consumers
+
+Pass a `StopperInterface` to `ConsumerStreamFactory` (or directly to `ConsumerInterface::consume()`). The stopper is checked before each read, so the current message is still processed and committed before the loop exits. In workers it is wrapped into `ForceStopper`, which also honors `WorkerRunner::forceStop()`.
+
+```php
+use KafkaBus\Core\Consumers\Stoppers\ChainStopper;
+use KafkaBus\Core\Consumers\Stoppers\RedisStopper;
+use KafkaBus\Core\Consumers\Stoppers\SignalStopper;
+use KafkaBus\Worker\Consumers\ConsumerStreamFactory;
+
+$stopper = new ChainStopper([
+    // Periodic mode: every consumer checks the shared key at most once per 5 seconds.
+    new RedisStopper($redis, checkInterval: 5.0),
+    // Drain mode for deploys: SIGTERM stops the worker after the current message.
+    new SignalStopper([SIGTERM]),
+]);
+
+$runner = (new WorkerRunnerFactory($workers, new ConsumerStreamFactory($stopper)))
+    ->create($bus, 'orders-worker');
+$runner->run();
+```
+
+Stop all consumers sharing the key with `redis-cli SET kafka-bus:stop 1` (or `$redisStopper->stop()`), resume with `redis-cli DEL kafka-bus:stop` (or `$redisStopper->resume()`). `RedisStopper` requires `ext-redis`, `SignalStopper` requires `ext-pcntl`. If Redis is unavailable, consumers keep reading (fail-open). See `examples/consumer-stopper.php`.
+
 ## Packages
 
 The complete package includes all six modules. Alternatively, install modules directly; Composer installs their dependencies.

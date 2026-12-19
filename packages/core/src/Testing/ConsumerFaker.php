@@ -5,6 +5,8 @@ namespace KafkaBus\Core\Testing;
 use KafkaBus\Core\Consumers\ConsumerInterface;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageConverter;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageInterface;
+use KafkaBus\Core\Consumers\Stoppers\NullStopper;
+use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
 use KafkaBus\Core\Testing\Connections\ConnectionFaker;
 use RdKafka\Message;
 
@@ -22,16 +24,16 @@ final readonly class ConsumerFaker implements ConsumerInterface
     ) {
     }
 
-    public function start(array $topics): iterable
+    public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
         foreach ($this->messages as $message) {
+            if ($stopper->shouldStop()) {
+                break;
+            }
+
             yield $this->consumerMessageConverter
                 ->fromKafka($message);
         }
-    }
-
-    public function stop(): void
-    {
     }
 
     public function commit(ConsumerMessageInterface $consumerMessage): void

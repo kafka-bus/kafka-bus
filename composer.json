@@ -52,6 +52,10 @@
         "testo/assert": "^0.1.6",
         "testo/testo": "^0.10.23"
     },
+    "suggest": {
+        "ext-redis": "To stop consumers via Redis using RedisStopper",
+        "ext-pcntl": "To stop consumers on POSIX signals (SIGTERM/SIGINT) using SignalStopper"
+    },
     "autoload": {
         "psr-4": {
             "KafkaBus\\Core\\": "packages/core/src/",

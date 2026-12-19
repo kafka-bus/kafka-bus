@@ -4,40 +4,45 @@ namespace KafkaBus\Worker\Consumers;
 
 use KafkaBus\Core\Consumers\ConsumerInterface;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageInterface;
+use KafkaBus\Core\Consumers\Stoppers\NullStopper;
+use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
+use KafkaBus\Worker\Stoppers\ForceStopper;
 
 final class ConsumerStream implements ConsumerStreamInterface
 {
-    protected bool $forceStop = false;
+    private ForceStopper $stopper;
 
     /**
      * @param ConsumerInterface $consumer
      * @param callable(ConsumerMessageInterface $message): void $dispatcher
+     * @param StopperInterface $stopper
      */
     public function __construct(
         protected ConsumerInterface $consumer,
-        protected mixed $dispatcher
+        protected mixed $dispatcher,
+        StopperInterface $stopper = new NullStopper(),
     ) {
+        $this->stopper = new ForceStopper($stopper);
     }
 
     public function listen(array $topics): void
     {
-        $messages = $this->consumer->start($topics);
+        $messages = $this->consumer->consume($topics, $this->stopper);
 
         foreach ($messages as $message) {
             \call_user_func($this->dispatcher, $message);
 
             $this->consumer->commit($message);
-
-            if ($this->forceStop) {
-                break;
-            }
         }
+    }
 
-        $this->consumer->stop();
+    public function shouldStop(): bool
+    {
+        return $this->stopper->shouldStop();
     }
 
     public function forceStop(): void
     {
-        $this->forceStop = true;
+        $this->stopper->forceStop();
     }
 }

@@ -19,5 +19,7 @@ interface ConsumerStreamInterface
      */
     public function listen(array $topics): void;
 
+    public function shouldStop(): bool;
+
     public function forceStop(): void;
 }

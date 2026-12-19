@@ -70,6 +70,7 @@ Reading from Kafka is not `Bus`'s job — a `Worker` (from `kafka-bus/worker`) o
 - **`Bus/Consumers/`** — `Receiver`, `ReceiverFactory` (topic → handler, wraps `ReceiverRouter`)
 - **`Connections/`** — `KafkaConnectionConfig` (SASL/SSL/plaintext), `KafkaConsumerFactory`, `KafkaProducerFactory`, `ConnectionRegistry`
 - **`Consumers/`** — `Consumer` (wraps rdkafka), `Router/` (`ReceiverRouter`, `ConsumerRoutes`, `RouteExecutor`), `ConsumerStream` (generic poll-and-dispatch loop, connection/topics/dispatcher only — no `Worker` knowledge)
+- **`Consumers/Stoppers/`** — `StopperInterface` (`shouldStop()`), passed to `ConsumerInterface::consume(topics, stopper)`; checked before each read, current message is processed and committed before exit. `NullStopper` (default), `RedisStopper` (periodic shared-key check, `ext-redis`, fail-open), `SignalStopper` (drain on SIGTERM/SIGINT, `ext-pcntl`), `ChainStopper` (any-of). Injected into workers via `ConsumerStreamFactory::__construct(stopper)`; `ConsumerStream` wraps it into worker's `ForceStopper` (`Stoppers/ForceStopper` — forceStop flag + wrapped stopper) and checks `shouldStop()` after each commit
 - **`Producers/`** — `Producer` (wraps rdkafka), `PublisherStream`, `PublisherPipelineMiddleware`
 - **`Topics/`** — `TopicRegistry` and topic metadata
 - **`Pipelines/`** — middleware pattern for message processing
