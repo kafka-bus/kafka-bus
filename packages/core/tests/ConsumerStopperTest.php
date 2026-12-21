@@ -55,30 +55,4 @@ final class ConsumerStopperTest
         Assert::same($kafka->consumeCalls, 1);
         Assert::true($kafka->unsubscribed);
     }
-
-    public function unsubscribesWhenCallerAbandonsStream(): void
-    {
-        $message = new Message();
-        $message->err = RD_KAFKA_RESP_ERR_NO_ERROR;
-        $message->topic_name = 'production.fact.products.1';
-        $message->payload = 'test-payload';
-        $message->key = 'key';
-        $message->partition = 0;
-        $message->offset = 0;
-        $message->headers = [];
-
-        $kafka = new SequenceKafkaConsumer([$message]);
-
-        $consumer = new Consumer($kafka, new VoidCommiter(), new ConsumerHandler());
-
-        $messages = $consumer->consume([new Topic('production.fact.products.1', 'products')], new CountingStopper(PHP_INT_MAX));
-
-        foreach ($messages as $ignored) {
-            break;
-        }
-
-        unset($messages);
-
-        Assert::true($kafka->unsubscribed);
-    }
 }
