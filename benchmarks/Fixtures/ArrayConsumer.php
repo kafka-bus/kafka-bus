@@ -6,6 +6,8 @@ namespace KafkaBus\Benchmarks\Fixtures;
 
 use KafkaBus\Core\Consumers\ConsumerInterface;
 use KafkaBus\Core\Consumers\Messages\ConsumerMessageInterface;
+use KafkaBus\Core\Consumers\Stoppers\NullStopper;
+use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
 
 /**
  * Консьюмер над готовым массивом сообщений; O(1) на сообщение.
@@ -21,15 +23,15 @@ final class ArrayConsumer implements ConsumerInterface
     {
     }
 
-    public function start(array $topics): iterable
+    public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
         foreach ($this->messages as $message) {
+            if ($stopper->shouldStop()) {
+                break;
+            }
+
             yield $message;
         }
-    }
-
-    public function stop(): void
-    {
     }
 
     public function commit(ConsumerMessageInterface $consumerMessage): void

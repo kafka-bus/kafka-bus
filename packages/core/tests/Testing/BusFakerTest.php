@@ -68,7 +68,7 @@ final class BusFakerTest
         );
 
         $consumer = $busFaker->connection()->createConsumer(new ConsumerConfig());
-        $message = iterator_to_array($consumer->start([]))[0];
+        $message = iterator_to_array($consumer->consume([]))[0];
         $consumer->commit($message);
 
         $busFaker->assertCommitted('orders');

@@ -2,7 +2,10 @@
 
 
 use KafkaBus\Core\BusInterface;
+use KafkaBus\Core\Consumers\Stoppers\NullStopper;
+use KafkaBus\Core\Consumers\Stoppers\SignalStopper;
 use KafkaBus\Core\Topics\TopicRegistry;
+use KafkaBus\Worker\Consumers\ConsumerStreamFactory;
 use KafkaBus\Worker\Options as WorkerOptions;
 use KafkaBus\Worker\Registry\MemoryWorkerRegistry;
 use KafkaBus\Worker\Worker;
@@ -26,13 +29,12 @@ $workerRegistry = MemoryWorkerRegistry::make()
         ),
     ));
 
-$runner = (new WorkerRunnerFactory($workerRegistry))
+// SIGINT/SIGTERM: воркер остановится после обработки и коммита текущего сообщения
+$stopper = \function_exists('pcntl_signal')
+    ? new SignalStopper()
+    : new NullStopper();
+
+$runner = (new WorkerRunnerFactory($workerRegistry, new ConsumerStreamFactory($stopper)))
     ->create($bus, 'products-worker');
-
-if (\function_exists('pcntl_signal')) {
-    pcntl_async_signals(true);
-
-    pcntl_signal(SIGINT, fn () => $runner->forceStop());
-}
 
 $runner->run();

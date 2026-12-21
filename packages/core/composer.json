@@ -34,6 +34,10 @@
     "require-dev": {
         "phpunit/phpunit": "^11.5"
     },
+    "suggest": {
+        "ext-redis": "To stop consumers via Redis using RedisStopper",
+        "ext-pcntl": "To stop consumers on POSIX signals (SIGTERM/SIGINT) using SignalStopper"
+    },
     "autoload": {
         "psr-4": {
             "KafkaBus\\Core\\": "src/"
