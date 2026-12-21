@@ -19,20 +19,19 @@ class Consumer implements ConsumerInterface
 {
     protected ConsumerMessageConverter $consumerMessageNormalizer;
 
-    private bool $subscribed = false;
-
     /**
      * @param KafkaConsumer $consumer
      * @param CommiterInterface $commiter
+     * @param ConsumerHandlerInterface $handler
      * @param RetryRepeater $retryRepeater
      * @param int $consumerTimeout
      */
     public function __construct(
-        protected KafkaConsumer          $consumer,
-        protected CommiterInterface      $commiter,
-        private ConsumerHandlerInterface $handler,
-        protected RetryRepeater          $retryRepeater = new RetryRepeater(),
-        protected int                    $consumerTimeout = 2000,
+        protected KafkaConsumer                   $consumer,
+        protected CommiterInterface               $commiter,
+        private readonly ConsumerHandlerInterface $handler,
+        protected RetryRepeater                   $retryRepeater = new RetryRepeater(),
+        protected int                             $consumerTimeout = 2000,
     ) {
         $this->consumerMessageNormalizer = new ConsumerMessageConverter();
     }
@@ -57,44 +56,41 @@ class Consumer implements ConsumerInterface
      */
     public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
-        $this->subscribe(array_column($topics, 'name'));
+        $this->consumer->subscribe(array_column($topics, 'name'));
 
-        try {
-            do {
-                if ($stopper->shouldStop()) {
-                    break;
-                }
+        do {
+            if ($stopper->shouldStop()) {
+                break;
+            }
 
-                try {
-                    $message = $this->consumer
-                        ->consume($this->consumerTimeout);
+            try {
+                $message = $this->consumer
+                    ->consume($this->consumerTimeout);
 
-                    // @phpstan-ignore-next-line support rdkafka 7.x
-                    $error = \is_null($message)
-                        ? RD_KAFKA_RESP_ERR__TIMED_OUT
-                        : $message->err;
+                // @phpstan-ignore-next-line support rdkafka 7.x
+                $error = \is_null($message)
+                    ? RD_KAFKA_RESP_ERR__TIMED_OUT
+                    : $message->err;
 
-                    switch ($error) {
-                        case RD_KAFKA_RESP_ERR_NO_ERROR:
-                            yield $this->consumerMessageNormalizer->fromKafka($message);
-                            break;
-                        case RD_KAFKA_RESP_ERR__PARTITION_EOF:
-                        case RD_KAFKA_RESP_ERR__TIMED_OUT:
-                            $this->handler->throwIfError();
-                            break;
-                        default:
-                            throw new ErrorConsumerException($error);
-                    }
-                }
-                catch (Exception $exception) {
-                    throw new ConsumerException($exception->getMessage(), $exception->getCode(), $exception);
+                switch ($error) {
+                    case RD_KAFKA_RESP_ERR_NO_ERROR:
+                        yield $this->consumerMessageNormalizer->fromKafka($message);
+                        break;
+                    case RD_KAFKA_RESP_ERR__PARTITION_EOF:
+                    case RD_KAFKA_RESP_ERR__TIMED_OUT:
+                        $this->handler->throwIfError();
+                        break;
+                    default:
+                        throw new ErrorConsumerException($error);
                 }
             }
-            while (true);
+            catch (Throwable $exception) {
+                throw new ConsumerException($exception->getMessage(), $exception->getCode(), $exception);
+            }
         }
-        finally {
-            $this->unsubscribe();
-        }
+        while (true);
+
+        $this->consumer->unsubscribe();
     }
 
     /**
@@ -107,32 +103,5 @@ class Consumer implements ConsumerInterface
     {
         $this->retryRepeater
             ->execute(fn () => $this->commiter->commit($consumerMessage));
-    }
-
-    /**
-     * @param list<string> $topicNames
-     * @return void
-     *
-     * @throws Exception
-     */
-    public function subscribe(array $topicNames): void
-    {
-        $this->unsubscribe();
-
-        $this->consumer->subscribe($topicNames);
-        $this->subscribed = true;
-    }
-
-    /**
-     * @return void
-
-     * @throws Exception
-     */
-    private function unsubscribe(): void
-    {
-        if ($this->subscribed) {
-            $this->consumer->unsubscribe();
-            $this->subscribed = false;
-        }
     }
 }

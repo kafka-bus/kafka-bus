@@ -47,16 +47,19 @@ final class SequenceKafkaConsumer extends KafkaConsumer
         return $timeout;
     }
 
-    public function subscribe(array $topics): void
+    #[ReturnTypeWillChange]
+    public function subscribe(array $topics)
     {
     }
 
-    public function unsubscribe(): void
+    #[ReturnTypeWillChange]
+    public function unsubscribe()
     {
         $this->unsubscribed = true;
     }
 
-    public function close(): void
+    #[ReturnTypeWillChange]
+    public function close()
     {
     }
 }
