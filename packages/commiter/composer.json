@@ -29,7 +29,11 @@
         "php": "^8.2",
         "ext-rdkafka": "*",
         "kafka-bus/core": "^2.2",
-        "psr/log": "^1.1|^2.0|^3.0"
+        "psr/log": "^1.1|^2.0|^3.0",
+        "ramsey/uuid": "^4.5"
+    },
+    "suggest": {
+        "ext-pdo_pgsql": "To store processing history in PostgreSQL using PgsqlRepositorySource"
     },
     "autoload": {
         "psr-4": {

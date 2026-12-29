@@ -1,6 +1,9 @@
 .idea
 .vscode
 
+.qwen
+.claude
+
 /vendor
 /packages/*/vendor
 

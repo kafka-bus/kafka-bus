@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace KafkaBus\Commiter\Tests\Repositories;
 
 use KafkaBus\Commiter\Repositories\ArrayRepositorySource;
@@ -32,10 +34,11 @@ final class IdempotencyMessageRepositoryTest
         Assert::same($repository->attempt($message)->number, 2);
 
         $repository->commit($message);
+        Assert::same($source->get('order-123-products')?->number, 2);
         Assert::notNull($source->get('order-123-products')?->commitedAt);
     }
 
-    public function fallsBackToMessageIdWhenHeaderMissing(): void
+    public function ignoresMessagesWithoutIdempotencyHeader(): void
     {
         $source = new ArrayRepositorySource();
         $repository = new IdempotencyMessageRepository($source);
@@ -47,6 +50,39 @@ final class IdempotencyMessageRepositoryTest
                 ->make('payload')
         );
 
-        Assert::same($repository->attempt($message)->key, $message->msgId());
+        $repository->failed($message);
+        $repository->commit($message);
+
+        Assert::null($source->get($message->msgId()));
+
+        $attempt = $repository->attempt($message);
+        Assert::same($attempt->key, $message->msgId());
+        Assert::same($attempt->number, 1);
+        Assert::null($attempt->commitedAt);
+    }
+
+    public function ignoresMessagesWithNullOrEmptyIdempotencyHeader(): void
+    {
+        $source = new ArrayRepositorySource();
+        $repository = new IdempotencyMessageRepository($source);
+
+        foreach ([null, ''] as $headerValue) {
+            $message = new ConsumerMessage(
+                MessageFactory::for()
+                    ->withTopicKey('products')
+                    ->withHeaders([IdempotencyMessageRepository::HEADER_NAME => $headerValue])
+                    ->make('payload')
+            );
+
+            $repository->failed($message);
+            $repository->commit($message);
+
+            Assert::null($source->get('-products'));
+
+            $attempt = $repository->attempt($message);
+            Assert::same($attempt->key, $message->msgId());
+            Assert::same($attempt->number, 1);
+            Assert::null($attempt->commitedAt);
+        }
     }
 }

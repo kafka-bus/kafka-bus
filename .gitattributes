@@ -11,6 +11,7 @@
 /.gitignore       export-ignore
 /.php-cs-fixer.php export-ignore
 /CLAUDE.md        export-ignore
+/compose.yml      export-ignore
 /monorepo-builder.php export-ignore
 /phpbench.json    export-ignore
 /phpstan.neon     export-ignore

@@ -2,6 +2,7 @@
 
 namespace KafkaBus\Commiter\Tests;
 
+use KafkaBus\Commiter\Interfaces\ConsumerMessageRepositoryInterface;
 use KafkaBus\Commiter\Middleware\ConsumerCommiterMiddleware;
 use KafkaBus\Commiter\Repositories\ArrayRepositorySource;
 use KafkaBus\Commiter\Repositories\IdempotencyMessageRepository;
@@ -29,13 +30,11 @@ final class ConsumerCommiterMiddlewareTest
 
         $message = MessageFactory::for()
             ->withTopicKey('products', $topicRegistry)
-            ->withHeaders(['foo' => 'bar'])
+            ->withHeaders([IdempotencyMessageRepository::HEADER_NAME => 'msg-1'])
             ->make('test-message');
 
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
-
         $busFaker = self::buildBusFaker($topicRegistry, new ConsumerHandlerFaker(), $repository);
-
         $consumerMessage = new ConsumerMessage($message);
 
         $busFaker->dispatch($consumerMessage);
@@ -52,7 +51,7 @@ final class ConsumerCommiterMiddlewareTest
 
         $message = MessageFactory::for()
             ->withTopicKey('products', $topicRegistry)
-            ->withHeaders(['foo' => 'bar'])
+            ->withHeaders([IdempotencyMessageRepository::HEADER_NAME => 'msg-1'])
             ->make('test-message');
 
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
@@ -111,9 +110,12 @@ final class ConsumerCommiterMiddlewareTest
     {
         $topics = (new TopicRegistry())
             ->add(new Topic('production.fact.products.1', 'products'));
+
         $message = new ConsumerMessage(MessageFactory::for()
             ->withTopicKey('products', $topics)
+            ->withHeaders([IdempotencyMessageRepository::HEADER_NAME => 'retry-1'])
             ->make('test-message'));
+
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
         $handler = new class () {
             public int $calls = 0;
@@ -124,6 +126,7 @@ final class ConsumerCommiterMiddlewareTest
                 throw new RuntimeException($message);
             }
         };
+
         $bus = $this->buildBusFaker($topics, $handler, $repository, maxAttempt: 1);
 
         try {
@@ -181,11 +184,40 @@ final class ConsumerCommiterMiddlewareTest
         Assert::null($source->get('failing-production.fact.products.1')?->commitedAt);
     }
 
+    public function doesNotTrackMessageWithoutIdempotencyHeader(): void
+    {
+        $topics = (new TopicRegistry())
+            ->add(new Topic('production.fact.products.1', 'products'));
+
+        $message = new ConsumerMessage(MessageFactory::for()
+            ->withTopicKey('products', $topics)
+            ->withHeaders(['foo' => 'bar'])
+            ->make('test-message'));
+
+        $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
+        $handler = new class () {
+            public int $calls = 0;
+
+            public function __invoke(string $message): void
+            {
+                ++$this->calls;
+            }
+        };
+
+        $bus = $this->buildBusFaker($topics, $handler, $repository);
+
+        $bus->dispatch($message);
+        $bus->dispatch($message);
+
+        Assert::same($handler->calls, 2);
+        Assert::null($repository->attempt($message)->commitedAt);
+    }
+
     private function buildBusFaker(
-        TopicRegistry                $topicRegistry,
-        callable                     $handler,
-        IdempotencyMessageRepository $repository,
-        int                          $maxAttempt = -1,
+        TopicRegistry                      $topicRegistry,
+        callable                           $handler,
+        ConsumerMessageRepositoryInterface $repository,
+        int                                $maxAttempt = -1,
     ): BusFaker {
         return BusFaker::make(
             $topicRegistry,
