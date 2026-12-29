@@ -6,6 +6,7 @@ namespace KafkaBus\Worker\Stoppers;
 
 use KafkaBus\Core\Consumers\Stoppers\NullStopper;
 use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
+use RdKafka\Message;
 
 /**
  * Совмещает принудительную остановку воркера (forceStop) с любым другим стоппером.
@@ -18,9 +19,9 @@ final class ForceStopper implements StopperInterface
     {
     }
 
-    public function shouldStop(): bool
+    public function shouldStop(?Message $message = null): bool
     {
-        return $this->forceStop || $this->stopper->shouldStop();
+        return $this->forceStop || $this->stopper->shouldStop($message);
     }
 
     public function forceStop(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KafkaBus\Core\Consumers\Stoppers;
 
+use RdKafka\Message;
 use RuntimeException;
 
 /**
@@ -34,7 +35,7 @@ final class SignalStopper implements StopperInterface
         }
     }
 
-    public function shouldStop(): bool
+    public function shouldStop(?Message $message = null): bool
     {
         return $this->stopped;
     }

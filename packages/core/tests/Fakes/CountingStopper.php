@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KafkaBus\Core\Tests\Fakes;
 
 use KafkaBus\Core\Consumers\Stoppers\StopperInterface;
+use RdKafka\Message;
 
 final class CountingStopper implements StopperInterface
 {
@@ -14,7 +15,7 @@ final class CountingStopper implements StopperInterface
     {
     }
 
-    public function shouldStop(): bool
+    public function shouldStop(?Message $message = null): bool
     {
         return ++$this->checks > $this->stopAfterChecks;
     }

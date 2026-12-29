@@ -13,6 +13,7 @@ use KafkaBus\Core\Topics\Topic;
 use KafkaBus\Core\Utils\RetryRepeater;
 use RdKafka\Exception;
 use RdKafka\KafkaConsumer;
+use RdKafka\Message;
 use Throwable;
 
 class Consumer implements ConsumerInterface
@@ -59,20 +60,21 @@ class Consumer implements ConsumerInterface
         $this->consumer->subscribe(array_column($topics, 'name'));
 
         do {
-            if ($stopper->shouldStop()) {
-                break;
-            }
-
             try {
                 $message = $this->consumer
                     ->consume($this->consumerTimeout);
 
                 // @phpstan-ignore-next-line support rdkafka 7.x
-                $error = \is_null($message)
-                    ? RD_KAFKA_RESP_ERR__TIMED_OUT
-                    : $message->err;
+                if (\is_null($message)) {
+                    $message = new Message();
+                    $message->err = RD_KAFKA_RESP_ERR__TIMED_OUT;
+                }
 
-                switch ($error) {
+                if ($stopper->shouldStop($message)) {
+                    break;
+                }
+
+                switch ($message->err) {
                     case RD_KAFKA_RESP_ERR_NO_ERROR:
                         yield $this->consumerMessageNormalizer->fromKafka($message);
                         break;
@@ -81,7 +83,7 @@ class Consumer implements ConsumerInterface
                         $this->handler->throwIfError();
                         break;
                     default:
-                        throw new ErrorConsumerException($error);
+                        throw new ErrorConsumerException($message->err);
                 }
             }
             catch (Throwable $exception) {
