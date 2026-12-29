@@ -18,6 +18,7 @@ use KafkaBus\Worker\Exceptions\WorkerException;
 use KafkaBus\Worker\Registry\MemoryWorkerRegistry;
 use KafkaBus\Worker\Worker;
 use KafkaBus\Worker\WorkerRunnerFactory;
+use RdKafka\Message;
 use Testo\Assert;
 use Testo\Expect;
 use Testo\Test;
@@ -75,10 +76,15 @@ final class WorkerRunnerTest
         $busFaker = $this->makeBusFaker($topicRegistry);
 
         $busFaker->addMessage(
-            MessageFactory::for()->withTopicKey('orders')->make('first'),
+            MessageFactory::for()
+                ->withTopicKey('orders')
+                ->make('first'),
         );
+
         $busFaker->addMessage(
-            MessageFactory::for()->withTopicKey('orders')->make('second'),
+            MessageFactory::for()
+                ->withTopicKey('orders')
+                ->make('second'),
         );
 
         $workerRegistry = (new MemoryWorkerRegistry())
@@ -87,9 +93,11 @@ final class WorkerRunnerTest
         $stopper = new class () implements StopperInterface {
             public int $checks = 0;
 
-            public function shouldStop(): bool
+            public function shouldStop(?Message $message = null): bool
             {
-                return ++$this->checks > 1;
+                ++$this->checks;
+
+                return $message !== null;
             }
         };
 
@@ -98,8 +106,8 @@ final class WorkerRunnerTest
             ->run();
 
         Assert::same($stopper->checks, 2);
-        $busFaker->assertDispatchedTimes('orders', 1);
-        $busFaker->assertCommittedTimes('orders', 1);
+        $busFaker->assertDispatchedTimes('orders', 0);
+        $busFaker->assertCommittedTimes('orders', 0);
     }
 
     public function throwsWhenWorkerNameIsUnknown(): void

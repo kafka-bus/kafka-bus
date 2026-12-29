@@ -27,7 +27,7 @@ final readonly class ConsumerFaker implements ConsumerInterface
     public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
         foreach ($this->messages as $message) {
-            if ($stopper->shouldStop()) {
+            if ($stopper->shouldStop($message)) {
                 break;
             }
 

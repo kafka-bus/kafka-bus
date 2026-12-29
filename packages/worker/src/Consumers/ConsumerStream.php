@@ -27,6 +27,10 @@ final class ConsumerStream implements ConsumerStreamInterface
 
     public function listen(array $topics): void
     {
+        if ($this->stopper->shouldStop()) {
+            return;
+        }
+
         $messages = $this->consumer->consume($topics, $this->stopper);
 
         foreach ($messages as $message) {

@@ -11,6 +11,7 @@ use KafkaBus\Core\Testing\Connections\ConnectionFaker;
 use KafkaBus\Core\Testing\Consumers\MessageFactory;
 use KafkaBus\Core\Topics\Topic;
 use KafkaBus\Worker\Consumers\ConsumerStream;
+use RdKafka\Message;
 use Testo\Assert;
 use Testo\Test;
 
@@ -49,7 +50,7 @@ final class ConsumerStreamTest
         $connection->addMessage(MessageFactory::for()->withTopicKey('orders')->make('first'));
 
         $always = new class () implements StopperInterface {
-            public function shouldStop(): bool
+            public function shouldStop(?Message $message = null): bool
             {
                 return true;
             }

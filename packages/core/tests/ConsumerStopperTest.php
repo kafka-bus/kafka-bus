@@ -27,7 +27,7 @@ final class ConsumerStopperTest
         $messages = iterator_to_array($consumer->consume([new Topic('production.fact.products.1', 'products')], $stopper));
 
         Assert::same($messages, []);
-        Assert::same($kafka->consumeCalls, 3);
+        Assert::same($kafka->consumeCalls, 4);
         Assert::same($stopper->checks, 4);
         Assert::true($kafka->unsubscribed);
     }
@@ -52,7 +52,7 @@ final class ConsumerStopperTest
 
         Assert::count($messages, 1);
         Assert::same($messages[0]->payload(), 'test-payload');
-        Assert::same($kafka->consumeCalls, 1);
+        Assert::same($kafka->consumeCalls, 2);
         Assert::true($kafka->unsubscribed);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KafkaBus\Core\Consumers\Stoppers;
 
 use Psr\Log\LoggerInterface;
+use RdKafka\Message;
 use Redis;
 use RedisException;
 
@@ -32,7 +33,7 @@ final class RedisStopper implements StopperInterface
     ) {
     }
 
-    public function shouldStop(): bool
+    public function shouldStop(?Message $message = null): bool
     {
         $now = microtime(true);
 

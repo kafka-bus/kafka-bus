@@ -25,10 +25,14 @@ final class ArrayConsumer implements ConsumerInterface
 
     public function consume(array $topics, StopperInterface $stopper = new NullStopper()): iterable
     {
+        $lastMessage = null;
+
         foreach ($this->messages as $message) {
-            if ($stopper->shouldStop()) {
+            if ($stopper->shouldStop($lastMessage?->original())) {
                 break;
             }
+
+            $lastMessage = $message;
 
             yield $message;
         }
