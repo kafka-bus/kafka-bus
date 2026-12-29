@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace KafkaBus\Commiter\Tests;
 
+use KafkaBus\Commiter\Interfaces\GenerateRandomIdempotencyKey;
 use KafkaBus\Commiter\Interfaces\HasIdempotency;
 use KafkaBus\Commiter\Middleware\PublisherIdempotencyMiddleware;
 use KafkaBus\Commiter\Repositories\IdempotencyMessageRepository;
@@ -15,6 +18,8 @@ use KafkaBus\Core\Testing\Assertions\TestoAssertionDriver;
 use KafkaBus\Core\Testing\BusFaker;
 use KafkaBus\Core\Topics\Topic;
 use KafkaBus\Core\Topics\TopicRegistry;
+use Ramsey\Uuid\Uuid;
+use Testo\Assert;
 use Testo\Test;
 
 #[Test]
@@ -42,6 +47,66 @@ final class ProducerIdempotencyMiddlewareTest
             $message::class,
             static fn (ProducerMessage $producerMessage): bool =>
                 ($producerMessage->headers[IdempotencyMessageRepository::HEADER_NAME] ?? null) === 'idem-1',
+        );
+    }
+
+    public function setsGeneratedUuidHeaderForGenerateRandomIdempotencyKeyMessage(): void
+    {
+        $message = new class () implements ProducerMessageInterface, GenerateRandomIdempotencyKey {
+            public function toPayload(): string
+            {
+                return 'payload';
+            }
+        };
+
+        $busFaker = $this->buildBusFaker($message::class);
+
+        $busFaker->publish($message);
+        $busFaker->publish($message);
+
+        $capturedKeys = [];
+
+        $busFaker->assertPublished(
+            $message::class,
+            static function (ProducerMessage $producerMessage) use (&$capturedKeys): bool {
+                $key = $producerMessage->headers[IdempotencyMessageRepository::HEADER_NAME] ?? null;
+
+                if (! \is_string($key) || ! Uuid::isValid($key)) {
+                    return false;
+                }
+
+                $capturedKeys[] = $key;
+
+                return true;
+            },
+        );
+
+        Assert::same(\count($capturedKeys), 2);
+        Assert::notSame($capturedKeys[0], $capturedKeys[1]);
+    }
+
+    public function prefersExplicitIdempotencyKeyOverGeneratedKey(): void
+    {
+        $message = new class () implements ProducerMessageInterface, HasIdempotency, GenerateRandomIdempotencyKey {
+            public function toPayload(): string
+            {
+                return 'payload';
+            }
+
+            public function getIdempotencyKey(): string
+            {
+                return 'explicit-key';
+            }
+        };
+
+        $busFaker = $this->buildBusFaker($message::class);
+
+        $busFaker->publish($message);
+
+        $busFaker->assertPublished(
+            $message::class,
+            static fn (ProducerMessage $producerMessage): bool =>
+                ($producerMessage->headers[IdempotencyMessageRepository::HEADER_NAME] ?? null) === 'explicit-key',
         );
     }
 

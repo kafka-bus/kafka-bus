@@ -36,13 +36,56 @@ $receiver = ReceiverBuilder::make($topics)
     ))->build();
 ```
 
-`ArrayRepositorySource` is an in-memory example. Its history disappears when the process ends. Implement `RepositorySourceInterface` with persistent storage for processing history across restarts. Define your storage scope per application or consumer group if several independent consumers share a backend.
+`ArrayRepositorySource` is an in-memory example. Its history disappears when the process ends. Use `PgsqlRepositorySource` for persistent history in PostgreSQL across restarts, `NullRepositorySource` to disable persistence (for example, in tests), or implement `RepositorySourceInterface` with your own storage. Define your storage scope per application or consumer group if several independent consumers share a backend.
 
-`IdempotencyMessageRepository` uses `x-idempotency-key` plus the topic name when the header exists, falling back to the record's topic/partition/offset identity. `NativeMessageRepository` always uses the record identity.
+Available message repositories:
+
+- `IdempotencyMessageRepository` — tracks messages that carry a non-empty `x-idempotency-key` header (keyed by header value + topic name); messages without it are passed through without storing commits or failures.
+- `NativeMessageRepository` — always uses the record identity (`topic/partition/offset`).
+
+## Persistent history in PostgreSQL
+
+`PgsqlRepositorySource` stores attempts in PostgreSQL through PDO (`ext-pdo_pgsql`). Create the table before use:
+
+```sql
+CREATE TABLE kafka_bus_commits (
+    "key" VARCHAR(255) PRIMARY KEY,
+    "number" INTEGER NOT NULL DEFAULT 1,
+    "commited_at" TIMESTAMP NULL
+);
+```
+
+```php
+use KafkaBus\Commiter\Repositories\IdempotencyMessageRepository;
+use KafkaBus\Commiter\Repositories\PgsqlRepositorySource;
+
+$repository = new IdempotencyMessageRepository(new PgsqlRepositorySource($pdo));
+```
+
+The table name defaults to `kafka_bus_commits` and can be changed via the second constructor argument (including schema-qualified names such as `public.kafka_bus_commits`).
+
+To remove old committed records, built-in sources implement `PurgeableInterface`:
+
+```php
+$deleted = $source->purge(new DateTimeImmutable('-30 days'));
+```
+
+You can also run cleanup automatically while consuming via `ConsumerPurgeMiddleware`, which purges once every `$every` offsets (checked via `offset % $every === 0`):
+
+```php
+use DateInterval;
+use KafkaBus\Commiter\Middleware\ConsumerCommiterMiddleware;
+use KafkaBus\Commiter\Middleware\ConsumerPurgeMiddleware;
+
+$middleware = [
+    new ConsumerPurgeMiddleware($source, every: 1000, ttl: new DateInterval('P30D')),
+    new ConsumerCommiterMiddleware($repository, maxAttempt: 3),
+];
+```
 
 ## Attach an idempotency key
 
-Implement `HasIdempotency` on your outgoing message and register the publisher middleware on its route:
+Implement `HasIdempotency` for a deterministic key, or `GenerateRandomIdempotencyKey` to automatically attach a UUIDv7 header per publish, and register the publisher middleware on its route:
 
 ```php
 use KafkaBus\Commiter\Interfaces\HasIdempotency;

@@ -9,7 +9,7 @@ use JsonException;
 class MessageFactory
 {
     /**
-     * @var array<string, string>
+     * @var array<string, string|null>
      */
     protected array $headers = [];
 
@@ -27,7 +27,7 @@ class MessageFactory
     }
 
     /**
-     * @param array<string, string> $headers
+     * @param array<string, string|null> $headers
      * @return static
      */
     public function withHeaders(array $headers): static

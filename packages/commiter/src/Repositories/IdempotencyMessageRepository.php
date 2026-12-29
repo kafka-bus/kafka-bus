@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace KafkaBus\Commiter\Repositories;
 
 use KafkaBus\Commiter\Attempt;
@@ -18,30 +20,39 @@ final readonly class IdempotencyMessageRepository implements ConsumerMessageRepo
 
     public function attempt(ConsumerMessageInterface $message): Attempt
     {
-        $messageId = $this->getKey($message);
+        $key = $this->getKey($message)
+            ?? $message->msgId();
 
-        return $this->source->get($this->getKey($message))
-            ?? new Attempt($messageId);
+        return $this->source->get($key)
+            ?? new Attempt($key);
     }
 
     public function commit(ConsumerMessageInterface $message): void
     {
-        $this->source->commit($this->getKey($message));
+        if (\is_null($key = $this->getKey($message))) {
+            return;
+        }
+
+        $this->source->commit($key);
     }
 
     public function failed(ConsumerMessageInterface $message): void
     {
-        $this->source->increment($this->getKey($message));
-    }
-
-    private function getKey(ConsumerMessageInterface $message): string
-    {
-        $headers = $message->headers();
-
-        if (\array_key_exists(self::HEADER_NAME, $headers)) {
-            return "{$headers[self::HEADER_NAME]}-{$message->topicName()}";
+        if (\is_null($key = $this->getKey($message))) {
+            return;
         }
 
-        return $message->msgId();
+        $this->source->increment($key);
+    }
+
+    private function getKey(ConsumerMessageInterface $message): ?string
+    {
+        $value = $message->headers()[self::HEADER_NAME] ?? null;
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return "{$value}-{$message->topicName()}";
     }
 }

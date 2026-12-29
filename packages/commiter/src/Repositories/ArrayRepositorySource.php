@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace KafkaBus\Commiter\Repositories;
 
 use DateTimeImmutable;
 use KafkaBus\Commiter\Attempt;
+use KafkaBus\Commiter\Interfaces\PurgeableInterface;
 use KafkaBus\Commiter\Interfaces\RepositorySourceInterface;
 
-final class ArrayRepositorySource implements RepositorySourceInterface
+final class ArrayRepositorySource implements RepositorySourceInterface, PurgeableInterface
 {
     /**
      * @var array<string, Attempt>
@@ -34,5 +37,19 @@ final class ArrayRepositorySource implements RepositorySourceInterface
         $this->commited[$key] = $attempt == null
             ? new Attempt($key, 2)
             : new Attempt($key, $attempt->number + 1);
+    }
+
+    public function purge(DateTimeImmutable $before): int
+    {
+        $deleted = 0;
+
+        foreach ($this->commited as $key => $attempt) {
+            if ($attempt->commitedAt !== null && $attempt->commitedAt < $before) {
+                unset($this->commited[$key]);
+                ++$deleted;
+            }
+        }
+
+        return $deleted;
     }
 }
