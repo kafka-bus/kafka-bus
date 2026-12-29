@@ -34,9 +34,7 @@ final class ConsumerCommiterMiddlewareTest
             ->make('test-message');
 
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
-
         $busFaker = self::buildBusFaker($topicRegistry, new ConsumerHandlerFaker(), $repository);
-
         $consumerMessage = new ConsumerMessage($message);
 
         $busFaker->dispatch($consumerMessage);
@@ -112,10 +110,12 @@ final class ConsumerCommiterMiddlewareTest
     {
         $topics = (new TopicRegistry())
             ->add(new Topic('production.fact.products.1', 'products'));
+
         $message = new ConsumerMessage(MessageFactory::for()
             ->withTopicKey('products', $topics)
             ->withHeaders([IdempotencyMessageRepository::HEADER_NAME => 'retry-1'])
             ->make('test-message'));
+
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
         $handler = new class () {
             public int $calls = 0;
@@ -126,6 +126,7 @@ final class ConsumerCommiterMiddlewareTest
                 throw new RuntimeException($message);
             }
         };
+
         $bus = $this->buildBusFaker($topics, $handler, $repository, maxAttempt: 1);
 
         try {
@@ -187,10 +188,12 @@ final class ConsumerCommiterMiddlewareTest
     {
         $topics = (new TopicRegistry())
             ->add(new Topic('production.fact.products.1', 'products'));
+
         $message = new ConsumerMessage(MessageFactory::for()
             ->withTopicKey('products', $topics)
             ->withHeaders(['foo' => 'bar'])
             ->make('test-message'));
+
         $repository = new IdempotencyMessageRepository(new ArrayRepositorySource());
         $handler = new class () {
             public int $calls = 0;
@@ -200,6 +203,7 @@ final class ConsumerCommiterMiddlewareTest
                 ++$this->calls;
             }
         };
+
         $bus = $this->buildBusFaker($topics, $handler, $repository);
 
         $bus->dispatch($message);
